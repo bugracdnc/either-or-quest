@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Either-Or Quest</title>
+<style>
+  :root {
+    --ink: #1d2a44; --ink-soft: #3c4a66; --good: #22b866; --good-dark: #168a4b; --bad: #ef4b4b; --bad-dark: #b52d2d;
+    --gold: #ffc93c; --gold-dark: #d99a00; --blue: #2f86ff; --blue-dark: #1a5cc0; --orange: #ff8a2a; --orange-dark: #c25e0c;
+    --purple: #7c5cff; --card: #fffdf7; --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Nunito", "Quicksand", "Segoe UI", "Inter", system-ui, sans-serif;
+    color: var(--ink); display: flex; flex-direction: column; background: #8fd8ff;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; padding: 0; }
+  svg { display: block; }
+
+  /* ---------- scenery ---------- */
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .cloud { animation: drift linear infinite; }
+  @keyframes drift { from { transform: translateX(-500px); } to { transform: translateX(2100px); } }
+  .sway { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 6s ease-in-out infinite; }
+  @keyframes sway { 50% { transform: rotate(1.8deg); } }
+  @media (prefers-reduced-motion: reduce) { .cloud, .sway { animation: none; } }
+
+  /* ---------- top bar ---------- */
+  #bar { display: flex; align-items: center; gap: 1vw; padding: 1.2vh 2vw; background: rgba(23, 34, 58, .82);
+    backdrop-filter: blur(6px); color: #fff; box-shadow: 0 .4vh 1.5vh rgba(0,0,0,.15); }
+  #bar h1 { margin: 0; font-size: 3.4vh; flex: 1; letter-spacing: .03em; font-weight: 800; display: flex; align-items: center; gap: 1vw; }
+  #bar h1 svg { width: 4.4vh; height: 4.4vh; }
+  #stars { display: flex; align-items: center; gap: .6vw; font-size: 3.2vh; font-weight: 800; background: var(--gold); color: var(--ink);
+    padding: .6vh 1.4vw .6vh 1vw; border-radius: 99px; box-shadow: inset 0 -.4vh 0 var(--gold-dark); }
+  #stars svg { width: 3.4vh; height: 3.4vh; color: #fff; }
+  #stars.bump { animation: bump .45s var(--ease); }
+  @keyframes bump { 40% { transform: scale(1.25); } }
+  .ctl { background: #fff; color: var(--ink); border-radius: 1.4vh; padding: 0 1.6vw; font-size: 2.6vh; font-weight: 700; height: 6.4vh;
+    box-shadow: 0 .5vh 0 rgba(0,0,0,.25); transition: translate .12s, box-shadow .12s; }
+  .ctl:active { translate: 0 .4vh; box-shadow: 0 .1vh 0 rgba(0,0,0,.25); }
+  .ctl[hidden] { display: none; }
+  #bMap { background: #dbeafe; } #bReveal { background: #ede9fe; } #bBack { background: #ffedd5; }
+  #bNext { background: #dcfce7; } #bSkip { background: #fee2e2; } #bMute { background: #e0f2fe; }
+
+  main { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 2.5vh 4vw 0; min-height: 0; }
+  .enter { animation: enter .45s var(--ease) both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(3vh) scale(.98); } }
+
+  /* ---------- map ---------- */
+  #map { position: absolute; inset: 0; }
+  #map > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .node { position: absolute; transform: translate(-50%, -50%); width: 17vh; height: 17vh; }
+  .disc { width: 100%; height: 100%; border-radius: 50%; border: .9vh solid #fff; display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 28%, #fff3bf, var(--gold) 55%, var(--gold-dark));
+    box-shadow: 0 1.2vh 0 rgba(0,0,0,.16), 0 2.5vh 4vh rgba(0,0,0,.18); transition: transform .3s cubic-bezier(.3,1.6,.5,1); }
+  .disc svg { width: 60%; height: 60%; }
+  .node:active .disc { transform: scale(.94); }
+  .node.done .disc { background: radial-gradient(circle at 35% 28%, #c9ffe0, #3fd184 55%, var(--good-dark)); }
+  .node.locked .disc { background: radial-gradient(circle at 35% 28%, #f4f7fb, #c3ccd9 60%, #94a1b5); }
+  .node.locked .disc svg { opacity: .35; filter: grayscale(1); }
+  .node.current .disc { animation: pulse 2.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 1.2vh 0 rgba(0,0,0,.16), 0 0 0 0 rgba(255,201,60,.8); }
+                     60% { box-shadow: 0 1.2vh 0 rgba(0,0,0,.16), 0 0 0 2.6vh rgba(255,201,60,0); } }
+  .node.nope .disc { animation: wiggle .6s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes wiggle { 15% { transform: rotate(-8deg) scale(.97); } 35% { transform: rotate(6deg); } 55% { transform: rotate(-4deg); } 75% { transform: rotate(2deg); } }
+  .badge { position: absolute; right: -.4vh; top: -.4vh; width: 5.6vh; height: 5.6vh; border-radius: 50%; background: var(--ink); color: #fff;
+    display: grid; place-items: center; font-size: 2.8vh; font-weight: 800; border: .5vh solid #fff; }
+  .badge svg { width: 60%; height: 60%; }
+  .node.done .badge { background: var(--good-dark); }
+  .lbl { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1.8vh; white-space: nowrap; font-size: 2.9vh; font-weight: 800;
+    background: #fff; padding: .7vh 1.4vw; border-radius: 1.4vh; box-shadow: 0 .5vh 0 rgba(0,0,0,.12); }
+  .toast { position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%); background: var(--ink); color: #fff; font-size: 3vh; font-weight: 700;
+    padding: 1.4vh 2.4vw; border-radius: 99px; opacity: 0; transition: opacity .3s, transform .3s var(--ease); pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-1vh); }
+  .newgame { position: absolute; right: 2vw; bottom: 3vh; }
+
+  /* ---------- card ---------- */
+  .card { background: var(--card); border-radius: 3.2vh; padding: 3.2vh 2.6vw 3.6vh; width: min(94vw, 1640px); text-align: center;
+    box-shadow: 0 1.4vh 0 rgba(0,0,0,.08), 0 3vh 6vh rgba(20,40,80,.18); display: flex; flex-direction: column; align-items: center; gap: 1.6vh; position: relative; }
+  .head { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; }
+  .tag { display: inline-flex; align-items: center; gap: .8vw; background: var(--purple); color: #fff; padding: .7vh 1.6vw; border-radius: 99px; font-size: 2.5vh; font-weight: 700; }
+  .dots { display: flex; gap: .6vw; }
+  .dots i { width: 1.6vh; height: 1.6vh; border-radius: 50%; background: #dde3ec; transition: background .3s; }
+  .dots i.ok { background: var(--good); } .dots i.now { background: var(--purple); box-shadow: 0 0 0 .4vh #d9d0ff; }
+  .prompt { font-size: 3.8vh; line-height: 1.35; margin: 0; font-weight: 700; }
+  .given { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4vh 1.2vw; }
+  .given div { font-size: 3.9vh; color: var(--ink-soft); background: #eef4fb; border-radius: 1.6vh; padding: 1vh 1.8vw; }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2vh; align-items: center; }
+  .slot { border: .45vh dashed #a9b5c6; border-radius: 2.4vh; padding: 1.6vh; width: 100%; min-height: 11.6vh; background: #f7f9fc; transition: border-color .3s, background .3s; }
+  .slot.ok { border-color: var(--good); border-style: solid; background: #eafbf1; }
+  .slot:empty::before { content: "Tap the tiles to build the sentence here"; color: #a3afc0; font-size: 3vh; }
+  .bank { min-height: 9.5vh; }
+  .tile { background: #fff; border: .45vh solid var(--ink); border-radius: 1.8vh; padding: 0 1.3vw; font-size: 3.6vh; font-weight: 700; height: 8vh;
+    box-shadow: 0 .7vh 0 var(--ink); transition: box-shadow .1s, translate .1s; }
+  .tile:active { translate: 0 .5vh; box-shadow: 0 .2vh 0 var(--ink); }
+  .tile.key { background: #fff1bf; }
+  .tile { touch-action: none; }
+  .tile.dragging { position: relative; z-index: 5; box-shadow: 0 1.6vh 2.4vh rgba(0,0,0,.25); scale: 1.06; transition: none; cursor: grabbing; }
+  .big { font-size: 3.7vh; font-weight: 800; padding: 0 3vw; height: 9.4vh; border-radius: 2vh; color: #fff; background: var(--orange);
+    box-shadow: 0 .8vh 0 var(--orange-dark); display: inline-flex; align-items: center; gap: 1vw; transition: translate .1s, box-shadow .1s; }
+  .big svg { width: 4vh; height: 4vh; }
+  .big:active { translate: 0 .6vh; box-shadow: 0 .2vh 0 rgba(0,0,0,.3); }
+  .big.blue { background: var(--blue); box-shadow: 0 .8vh 0 var(--blue-dark); }
+  .big.green { background: var(--good); box-shadow: 0 .8vh 0 var(--good-dark); }
+  .big.red { background: var(--bad); box-shadow: 0 .8vh 0 var(--bad-dark); }
+  .word { font-size: 4.6vh; font-weight: 700; padding: 1.2vh 1.3vw; border-radius: 1.6vh; background: #fff; border: .4vh solid #d5dce6; transition: background .2s, color .2s, border-color .2s; }
+  .word.hit { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .word.miss { background: #eafbf1; color: var(--good-dark); border-color: var(--good); } /* tapped but correct: green, keep hunting the red */
+  .demo > :not(.start) { pointer-events: none; }
+  .card.demo { background: #e6e9ee; } /* example rounds are gray, real questions cream */
+  .demo .start { position: absolute; right: 2vw; top: 2vh; height: 7.4vh; font-size: 3.2vh; } /* corner, so the card is no taller than a real question */
+  .hand { position: absolute; left: -3.06vh; top: -.3vh; transform-origin: 3.06vh .3vh; width: 7vh; height: 7vh; z-index: 9; pointer-events: none; translate: 50vw 60vh;
+    transition: translate .45s var(--ease); filter: drop-shadow(0 .6vh .6vh rgba(0,0,0,.3)); }
+  .hand svg { width: 100%; height: 100%; }
+  .ring { position: absolute; left: 3.06vh; top: .3vh; width: 6vh; height: 6vh; margin: -3vh; border-radius: 50%; border: .5vh solid var(--purple); opacity: 0; }
+  .hand.press { animation: press .35s; } .hand.press .ring { animation: ring .5s ease-out; }
+  @keyframes press { 40% { scale: .82; } }
+  @keyframes ring { from { opacity: 1; scale: .2; } to { opacity: 0; scale: 1.3; } }
+  .tapped { animation: tapped .3s; } @keyframes tapped { 40% { scale: .93; } }
+  .ctl:disabled { opacity: .4; cursor: default; }
+  .bubble.right::before { left: auto; right: -2.6vh; border-right-color: transparent; border-left-color: var(--ink); }
+  .kid { display: flex; flex-direction: column; align-items: center; font-size: 2.4vh; transition: opacity .3s; }
+  .kid svg.person { width: 8.5vh; height: 11.5vh; }
+  .scene.either .opt svg { box-shadow: 0 0 0 .6vh var(--good); } .scene.neither .opt svg { box-shadow: 0 0 0 .6vh var(--bad); }
+  .hintline { font-size: 3.8vh; font-weight: 700; background: #fff; border: .4vh dashed var(--purple); border-radius: 2vh; padding: .6vh 2vw; animation: fbin .35s var(--ease); }
+  .hintline:empty { display: none; }
+  .parts { font-size: 2.8vh; font-weight: 800; color: #fff; background: var(--purple); padding: .6vh 1.6vw; border-radius: 99px; }
+  .shake { animation: shake .45s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes shake { 20% { transform: translateX(-1.2vw); } 40% { transform: translateX(1vw); } 60% { transform: translateX(-.6vw); } 80% { transform: translateX(.3vw); } }
+
+  /* ---------- feedback ---------- */
+  #fbwrap { height: 13vh; display: flex; justify-content: center; align-items: center; padding: 0 4vw; }
+  #feedback { font-size: 3.4vh; font-weight: 700; padding: 1.3vh 2.4vw; border-radius: 2vh; max-width: min(94vw, 1640px); text-align: left;
+    display: flex; align-items: center; gap: 1.2vw; box-shadow: 0 .8vh 2vh rgba(0,0,0,.12); }
+  #feedback svg { width: 4.4vh; height: 4.4vh; flex: none; }
+  #feedback.good { background: var(--good); color: #fff; } #feedback.bad { background: var(--bad); color: #fff; } #feedback.info { background: #fff; }
+  #feedback.in { animation: fbin .35s var(--ease); }
+  @keyframes fbin { from { opacity: 0; transform: translateY(2vh); } }
+  #feedback:empty { visibility: hidden; }
+
+  /* ---------- role-play ---------- */
+  .speaker { display: flex; align-items: flex-end; gap: 1.6vw; }
+  .speaker svg.person { width: 13vh; height: 17.5vh; }
+  .bubble { position: relative; background: #fff; border: .45vh solid var(--ink); border-radius: 3vh; padding: 1.8vh 2.2vw; font-size: 4.2vh; font-weight: 700; margin-bottom: 3vh; }
+  .bubble::before { content: ""; position: absolute; left: -2.6vh; bottom: 2vh; border: 1.3vh solid transparent; border-right-color: var(--ink); }
+  .scene { display: flex; justify-content: center; gap: 4vw; align-items: center; }
+  .opt { display: flex; flex-direction: column; align-items: center; gap: .8vh; font-size: 3.2vh; font-weight: 700; }
+  .opt svg { width: 10vh; height: 10vh; background: #f1f6fc; border-radius: 3vh; padding: 1.2vh; }
+  .or { font-size: 4.2vh; font-weight: 800; color: var(--purple); }
+  .use { background: #fff1bf; padding: .2vh .8vw; border-radius: 1vh; }
+
+  /* ---------- bomb ---------- */
+  .fuse-row { display: flex; align-items: center; gap: 1.6vw; width: 100%; }
+  .bombpic { display: block; width: 12vh; height: 12vh; flex: none; } .bombpic svg { width: 100%; height: 100%; }
+  .fuse { flex: 1; height: 2.4vh; position: relative; }
+  .fuse .rope { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 99px;
+    background: repeating-linear-gradient(115deg, #8a5a2b 0 1.2vh, #6b4219 1.2vh 2.4vh); }
+  .fuse .spark { position: absolute; top: 50%; left: 100%; width: 5vh; height: 5vh; margin: -2.5vh 0 0 -2.5vh; border-radius: 50%;
+    background: radial-gradient(circle, #fff 0 18%, #ffe066 30%, #ff8a2a 55%, rgba(255,80,0,0) 70%); animation: flicker .12s infinite alternate; }
+  @keyframes flicker { to { transform: scale(1.25) rotate(20deg); } }
+  .secs { font-size: 6vh; font-weight: 800; width: 9vh; text-align: center; font-variant-numeric: tabular-nums; }
+  .secs.hot { color: var(--bad); }
+  .bombline { font-size: 5.2vh; font-weight: 700; line-height: 1.5; margin: 0; }
+  .blank { display: inline-block; min-width: 12vw; border-bottom: .6vh solid var(--ink); color: var(--purple); margin: 0 .4vw; }
+  .blank.filled { animation: pop .35s var(--ease); }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+  #flash { position: fixed; inset: 0; background: radial-gradient(circle, #fff, #ffd27a 40%, rgba(255,120,40,0) 75%); opacity: 0; pointer-events: none; }
+  #flash.go { animation: boom .7s ease-out; }
+  @keyframes boom { 10% { opacity: .95; } to { opacity: 0; } }
+
+  /* ---------- gate / end ---------- */
+  .gatepic { width: 32vh; height: 28vh; }
+  .gatepic .portc { transition: transform 1s cubic-bezier(.5,0,.3,1); }
+  .gatepic.open .portc { transform: translateY(-150px); }
+  .twister { font-size: 5vh; line-height: 1.3; color: var(--purple); font-weight: 800; margin: 0; }
+  .trophy { width: 28vh; height: 28vh; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-1.5vh); } }
+
+  #fx { position: fixed; inset: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+<div id="bar">
+  <h1><span id="logo"></span>Either-Or Quest</h1>
+  <span id="stars"></span>
+  <button class="ctl" id="bMap">Map</button>
+  <button class="ctl" id="bReveal">Reveal answer</button>
+  <button class="ctl" id="bBack">Back</button>
+  <button class="ctl" id="bNext">Next</button>
+  <button class="ctl" id="bSkip">Skip level</button>
+  <button class="ctl" id="bMute">Sound: on</button>
+</div>
+<main id="main"></main>
+<div id="fbwrap"><div id="feedback"></div></div>
+<canvas id="fx"></canvas>
+<div id="flash"></div>
+
+<script>
+// ============================================================
+// CONTENT. Edit sentences here. Sources: İngilizce 6, Theme 2.
+// Build items are pre + KEY + a + or/nor + b + post. The checker accepts
+// a/b in either order, and KEY anywhere after the first pre tile
+// ("I like neither …" and "I neither like …" both pass).
+// ============================================================
+const RULE_EITHER = "either … or = choose ONE of two: A or B.";
+const RULE_NEITHER = "neither … nor = NOT A and NOT B. The verb stays positive (no don't / didn't).";
+
+const LEVELS = [
+  { name: "Two into One", icon: "puzzle", type: "build",
+    help: "Join the two sentences into ONE.",
+    sample: { given: ["I don't like tea.", "I don't like coffee."], pre: ["I", "like"], key: "neither", a: "tea", b: "coffee", extra: ["don't", "or"] },
+    items: [
+      { given: ["I don't like the quiz.", "I don't like the debate."],
+        pre: ["I", "like"], key: "neither", a: "the quiz", b: "the debate", extra: ["don't", "or"] },
+      { given: ["You can use the webcam.", "Or you can use the phone camera."],
+        pre: ["You", "can", "use"], key: "either", a: "the webcam", b: "the phone camera", extra: ["nor", "neither"] },
+      { given: ["John is not satisfied with the reward.", "He is not willing to win."],
+        pre: ["John", "is"], key: "neither", a: "satisfied with the reward", b: "willing to win", extra: ["not", "or"] },
+      { given: ["We can study the main topics first.", "Or we can study the details first."],
+        pre: ["We", "can", "study"], key: "either", a: "the main topics", b: "the details", post: ["first"], extra: ["nor"] },
+      { given: ["They didn't show courage.", "They didn't show determination."],
+        pre: ["They", "showed"], key: "neither", a: "courage", b: "determination", extra: ["didn't", "or"] },
+      { given: ["The teacher shares digital content.", "Or the teacher hands out paper documents."],
+        pre: ["The teacher"], key: "either", a: "shares digital content", b: "hands out paper documents", extra: ["nor", "neither"] },
+      { given: ["The students didn't listen carefully.", "They didn't understand the topic."],
+        pre: ["The students"], key: "neither", a: "listened carefully", b: "understood the topic", extra: ["didn't", "or"] },
+      { given: ["We can join the online lesson.", "Or we can join the debate."],
+        pre: ["We", "can", "join"], key: "either", a: "the online lesson", b: "the debate", extra: ["nor", "neither"] },
+      { given: ["The quiz wasn't easy.", "The competition wasn't easy."],
+        pre: [], key: "neither", a: "the quiz", b: "the competition", post: ["was", "easy"], extra: ["wasn't", "or"] },
+    ] },
+  { name: "Grammar Police", icon: "shield", type: "police",
+    help: "Find the mistake and tap it: it turns RED. Green means that word is fine, so keep looking! No mistake? Tap “No crime”.",
+    sample: { s: "I can't eat neither fish nor meat.", bad: 1, fix: "I can eat neither fish nor meat." },
+    // bad = index of the wrong word (split by spaces), or null when the sentence is correct
+    items: [
+      { s: "I don't like neither tea nor coffee.", bad: 1, fix: "I like neither tea nor coffee.", rule: "Double negative! neither already means NOT, so remove don't." },
+      { s: "You can use either the webcam nor the phone camera.", bad: 6, fix: "You can use either the webcam or the phone camera.", rule: "Mixed pair! either goes with or." },
+      { s: "Neither the teacher nor the students are ready for the quiz.", bad: null, fix: "No crime! The verb agrees with the nearest subject: the students → are.", rule: "The verb agrees with the nearest subject." },
+      { s: "Neither Ali or Elif likes the debate.", bad: 2, fix: "Neither Ali nor Elif likes the debate.", rule: "Mixed pair! neither goes with nor." },
+      { s: "We can either watch a video or to read the text.", bad: 7, fix: "We can either watch a video or read the text.", rule: "Keep both parts the same shape: watch … read." },
+      { s: "Neither the students nor the teacher are happy with the reward.", bad: 6, fix: "Neither the students nor the teacher is happy with the reward.", rule: "The verb agrees with the nearest subject: the teacher → is." },
+      { s: "You can edit your profile either at the beginning or later on.", bad: null, fix: "No crime! either … or = choose one of two options.", rule: RULE_EITHER },
+      { s: "They can't use neither the app nor the touchscreen.", bad: 1, fix: "They can use neither the app nor the touchscreen.", rule: "Double negative! neither already means NOT, so use can, not can't." },
+      { s: "Neither the quiz nor the competition were easy.", bad: 6, fix: "Neither the quiz nor the competition was easy.", rule: "The verb agrees with the nearest subject: the competition → was." },
+      { s: "You can navigate the app using either voice commands or a touchscreen.", bad: null, fix: "No crime! either … or = choose one of two options.", rule: RULE_EITHER },
+    ] },
+  { name: "Restaurant & Shop", icon: "plate", type: "roleplay",
+    help: "You are the customer. Answer out loud. The teacher decides.",
+    sample: { place: "Restaurant", a: ["fish", "the fish"], b: ["pasta", "the pasta"], turns: [
+      { who: "kidA", say: "Fish or pasta tonight?", use: "either … or", model: "I'd like either the fish or the pasta. Both sound good!" },
+      { who: "kidB", say: "What about you? Fish or pasta?", use: "neither … nor", model: "Neither the fish nor the pasta for me. I'm not hungry." } ] },
+    items: [
+      { place: "Shop", who: "clerk", say: "Which bag would you like?", a: ["backpack", "the backpack"], b: ["handbag", "the handbag"], use: "either … or",
+        model: "Either the backpack or the handbag is fine. They're both nice!" },
+      { place: "Shop", who: "clerk", say: "Do you want the blue case or the red case?", a: ["caseBlue", "the blue case"], b: ["caseRed", "the red case"], use: "neither … nor",
+        model: "Sorry, I want neither the blue case nor the red case. Do you have a black one?" },
+      { place: "Shop", who: "clerk", say: "How would you like to pay?", a: ["card", "by card"], b: ["cash", "in cash"], use: "either … or",
+        model: "I can pay either by card or in cash. Which is easier for you?" },
+      { place: "Restaurant", who: "waiter", say: "Today we have fish and soup. Are you ready to order?", a: ["fish", "the fish"], b: ["soup", "the soup"], use: "neither … nor",
+        model: "Hmm, I'll have neither the fish nor the soup. I'm not very hungry." },
+      { place: "Restaurant", who: "waiter", say: "For the main course: salad or pasta?", a: ["salad", "the salad"], b: ["pasta", "the pasta"], use: "either … or",
+        model: "I'll have either the salad or the pasta. What do you recommend?" },
+      // turns: two students; one asks, the other answers, then they swap
+      { place: "Restaurant", a: ["tea", "tea"], b: ["coffee", "coffee"], turns: [
+        { who: "kidA", say: "Something to drink? Tea or coffee?", use: "neither … nor", model: "Neither tea nor coffee for me, thanks. Just a glass of water." },
+        { who: "kidB", say: "And you? Would you like tea or coffee?", use: "either … or", model: "Either tea or coffee is fine for me. I like both!" } ] },
+    ] },
+  { name: "Bomb Speed Round", icon: "bomb", type: "bomb", fuse: 8,
+    help: "Quick! Choose before the fuse burns out. One student per sentence.",
+    sample: { s: "I'm thirsty. I can drink ___ water ___ juice.", a: "either" },
+    items: [
+      { s: "I'm hungry. I can eat ___ a sandwich ___ a pizza.", a: "either" },
+      { s: "It's boring. I like ___ the quiz ___ the debate.", a: "neither" },
+      { s: "You can come ___ on Monday ___ on Tuesday.", a: "either" },
+      { s: "The app is broken. ___ the webcam ___ the mouse works.", a: "neither" },
+      { s: "Pick one: ___ the red pen ___ the blue pen.", a: "either" },
+      { s: "I'm full. I want ___ cake ___ ice cream.", a: "neither" },
+      { s: "We can play ___ football ___ basketball after school.", a: "either" },
+      { s: "They lost. They showed ___ courage ___ determination.", a: "neither" },
+      { s: "You can use ___ voice commands ___ the touchscreen.", a: "either" },
+      { s: "John is sad. He is ___ satisfied ___ happy.", a: "neither" },
+      { s: "Choose one: you can select ___ the webcam ___ the mouse mat.", a: "either" },
+      { s: "No ideas today! ___ the preparation ___ the brainstorming helped.", a: "neither" },
+    ] },
+];
+
+// Gate i appears after level i (0-based) is finished.
+const TWISTERS = [
+  "Either Ellie or Eddie eats eggs every evening.",
+  "Neither Nick nor Nora knows Ned's new number.",
+  "Neither nine noisy gnomes nor nine nice knights need naps.",
+];
+
+// ============================================================
+// ART. Inline SVG only.
+// ============================================================
+const K = "#1d2a44";
+const ICON = {
+  star: `<svg viewBox="0 0 24 24"><path d="M12 2.2l2.95 6.3 6.9.75-5.15 4.7 1.45 6.8L12 17.3l-6.15 3.45 1.45-6.8L2.15 9.25l6.9-.75z" fill="currentColor" stroke="#d99a00" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
+  hand: `<svg viewBox="0 0 24 24"><path d="M9 2.5a1.5 1.5 0 0 1 3 0V10l.2-.1a1.5 1.5 0 0 1 2.8.7v.4l.3-.1a1.5 1.5 0 0 1 2.7.9v.5a1.5 1.5 0 0 1 2.5 1.1V17c0 3-2.2 5.5-5.5 5.5h-1.8c-2 0-3.5-.9-4.6-2.4L4.6 15a1.5 1.5 0 0 1 2.3-1.9L9 15V2.5z" fill="#fff" stroke="#1d2a44" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 10v3.5M15 10.6v3M18 11.9v2.5" stroke="#1d2a44" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  arrow: `<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  check: `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  cross: `<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round"/></svg>`,
+  eye: `<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`,
+  sword: `<svg viewBox="0 0 48 48"><path d="M30 6h12v12L22 38l-8-8z" fill="#e2e8f0" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M10 26l12 12M8 40l6-6" stroke="#ffc93c" stroke-width="5" stroke-linecap="round"/></svg>`,
+  puzzle: `<svg viewBox="0 0 100 100"><path d="M12 28H46V40A8.5 8.5 0 1 1 46 58V72H12Z" fill="#2f86ff" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M52 28H88V72H52V58A8.5 8.5 0 1 0 52 40Z" fill="#ff8a2a" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/></svg>`,
+  shield: `<svg viewBox="0 0 100 100"><path d="M50 8L84 20V46C84 68 69 83 50 92C31 83 16 68 16 46V20Z" fill="#2f86ff" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M50 30l5.9 12 13.1 1.5-9.8 8.9 2.7 13L50 58.8l-11.9 6.6 2.7-13-9.8-8.9 13.1-1.5z" fill="#ffc93c" stroke="${K}" stroke-width="3.5" stroke-linejoin="round"/></svg>`,
+  plate: `<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="30" fill="#fff" stroke="${K}" stroke-width="4.5"/><circle cx="50" cy="52" r="19" fill="none" stroke="#cbd5e1" stroke-width="3.5"/>
+    <path d="M10 18v20a5 5 0 0 0 10 0V18M15 18v68" stroke="${K}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+    <path d="M85 86V18c-8 6-9 22-9 32h9" stroke="${K}" stroke-width="4.5" fill="#e2e8f0" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
+  bomb: `<svg viewBox="0 0 100 100"><path d="M60 30c6-12 16-14 22-8" stroke="#8a5a2b" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <rect x="49" y="26" width="16" height="12" rx="3" transform="rotate(30 57 32)" fill="#475569" stroke="${K}" stroke-width="4"/>
+    <circle cx="44" cy="60" r="28" fill="#334155" stroke="${K}" stroke-width="4.5"/><circle cx="34" cy="50" r="7" fill="#94a3b8"/>
+    <path d="M84 12l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#ffc93c" stroke="#ff8a2a" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  boom: `<svg viewBox="0 0 100 100"><path d="M50 4l9 22 20-12-6 22 23 3-19 13 15 18-23-3 1 23-18-15-14 18-3-23-22 6 12-20L5 46l22-6-8-22 21 10z" fill="#ff8a2a" stroke="#c2410c" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M50 26l5 13 12-6-4 12 12 3-11 7 7 10-12-2v12l-9-9-8 10-2-12-12 3 6-11-11-6 12-3-4-12 11 6z" fill="#ffe066"/></svg>`,
+  // role-play pictures (120 x 120)
+  backpack: `<svg viewBox="0 0 120 120"><path d="M44 32C44 12 76 12 76 32" fill="none" stroke="#7f1d1d" stroke-width="6"/><rect x="28" y="28" width="64" height="80" rx="20" fill="#ef4444" stroke="#7f1d1d" stroke-width="4"/>
+    <rect x="38" y="64" width="44" height="30" rx="9" fill="#f87171" stroke="#7f1d1d" stroke-width="4"/><path d="M46 74h28" stroke="#7f1d1d" stroke-width="3.5" stroke-linecap="round"/><rect x="40" y="38" width="10" height="16" rx="4" fill="#fca5a5"/></svg>`,
+  handbag: `<svg viewBox="0 0 120 120"><path d="M42 50C42 22 78 22 78 50" fill="none" stroke="#78350f" stroke-width="7"/><path d="M20 48H100L91 104H29Z" fill="#b45309" stroke="#78350f" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M22 62H98" stroke="#92400e" stroke-width="3"/><rect x="53" y="56" width="14" height="12" rx="3" fill="#fcd34d" stroke="#78350f" stroke-width="3"/></svg>`,
+  caseBlue: `<svg viewBox="0 0 120 120"><rect x="34" y="10" width="52" height="100" rx="14" fill="#3b82f6" stroke="#1e3a8a" stroke-width="4"/><rect x="42" y="20" width="20" height="24" rx="6" fill="#1e3a8a"/><circle cx="52" cy="27" r="4.5" fill="#94a3b8"/><circle cx="52" cy="38" r="3" fill="#94a3b8"/><path d="M50 70l10 10 10-10" stroke="#bfdbfe" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`,
+  caseRed: `<svg viewBox="0 0 120 120"><rect x="34" y="10" width="52" height="100" rx="14" fill="#ef4444" stroke="#7f1d1d" stroke-width="4"/><rect x="42" y="20" width="20" height="24" rx="6" fill="#7f1d1d"/><circle cx="52" cy="27" r="4.5" fill="#94a3b8"/><circle cx="52" cy="38" r="3" fill="#94a3b8"/><circle cx="60" cy="76" r="9" fill="none" stroke="#fecaca" stroke-width="4"/></svg>`,
+  card: `<svg viewBox="0 0 120 120"><rect x="10" y="28" width="100" height="66" rx="10" fill="#2563eb" stroke="#1e3a8a" stroke-width="4"/><rect x="12" y="42" width="96" height="12" fill="#1e3a8a"/>
+    <rect x="22" y="62" width="20" height="15" rx="3" fill="#fcd34d" stroke="#b45309" stroke-width="2"/><path d="M52 78h44" stroke="#bfdbfe" stroke-width="4" stroke-linecap="round"/></svg>`,
+  cash: `<svg viewBox="0 0 120 120"><rect x="16" y="34" width="90" height="52" rx="6" fill="#86efac" stroke="#166534" stroke-width="4" transform="rotate(-8 60 60)"/>
+    <rect x="14" y="44" width="90" height="52" rx="6" fill="#4ade80" stroke="#166534" stroke-width="4"/><circle cx="59" cy="70" r="14" fill="#bbf7d0" stroke="#166534" stroke-width="3"/>
+    <text x="59" y="77" text-anchor="middle" font-size="20" font-weight="800" fill="#166534" font-family="sans-serif">₺</text></svg>`,
+  fish: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="84" rx="52" ry="18" fill="#fff" stroke="#94a3b8" stroke-width="4"/>
+    <path d="M86 70L106 54V86Z" fill="#60a5fa" stroke="#1e40af" stroke-width="4" stroke-linejoin="round"/><path d="M18 70C34 46 74 46 88 70C74 94 34 94 18 70Z" fill="#60a5fa" stroke="#1e40af" stroke-width="4"/>
+    <circle cx="34" cy="66" r="4" fill="#1e40af"/><path d="M50 58c4 8 4 16 0 24M62 58c4 8 4 16 0 24" stroke="#1e40af" stroke-width="3" fill="none"/></svg>`,
+  soup: `<svg viewBox="0 0 120 120"><path d="M44 44c-6-8 6-14 0-24M60 44c-6-8 6-14 0-24M76 44c-6-8 6-14 0-24" stroke="#94a3b8" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M16 58H104C104 88 86 106 60 106C34 106 16 88 16 58Z" fill="#f97316" stroke="#9a3412" stroke-width="4"/><ellipse cx="60" cy="58" rx="44" ry="9" fill="#fdba74" stroke="#9a3412" stroke-width="4"/></svg>`,
+  salad: `<svg viewBox="0 0 120 120"><circle cx="38" cy="56" r="15" fill="#22c55e" stroke="#166534" stroke-width="3"/><circle cx="82" cy="56" r="15" fill="#4ade80" stroke="#166534" stroke-width="3"/>
+    <circle cx="60" cy="48" r="17" fill="#16a34a" stroke="#166534" stroke-width="3"/><circle cx="50" cy="60" r="7" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/><circle cx="72" cy="58" r="7" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/>
+    <path d="M14 62H106C106 90 86 106 60 106C34 106 14 90 14 62Z" fill="#e0f2fe" stroke="#0369a1" stroke-width="4"/></svg>`,
+  pasta: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="80" rx="52" ry="20" fill="#fff" stroke="#94a3b8" stroke-width="4"/>
+    <path d="M26 78c10-18 20 12 30-6s22-12 34 6M30 70c12-14 22 10 32-4s18-8 28 4M36 86c10-8 20 6 30-2s16-4 22 2" stroke="#facc15" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <ellipse cx="60" cy="68" rx="15" ry="7" fill="#dc2626"/><circle cx="54" cy="66" r="3" fill="#16a34a"/></svg>`,
+  tea: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="104" rx="34" ry="7" fill="#fff" stroke="#94a3b8" stroke-width="4"/>
+    <path d="M42.5 38C41 50 50 58 45.6 78L48.4 96H71.6L74.4 78C70 58 79 50 77.5 38Z" fill="#b91c1c" opacity=".85"/>
+    <path d="M42 26C38 46 50 56 45 78L48 98H72L75 78C70 56 82 46 78 26Z" fill="none" stroke="#64748b" stroke-width="4"/><path d="M48 32c-1 8 2 14 1 20" stroke="#fff" stroke-width="3" opacity=".6" fill="none" stroke-linecap="round"/></svg>`,
+  coffee: `<svg viewBox="0 0 120 120"><path d="M46 28c-5-7 5-12 0-20M62 28c-5-7 5-12 0-20" stroke="#94a3b8" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M84 52C102 52 102 84 84 84" fill="none" stroke="#334155" stroke-width="7"/><rect x="28" y="36" width="58" height="68" rx="10" fill="#fff" stroke="#334155" stroke-width="4"/>
+    <ellipse cx="57" cy="44" rx="23" ry="5" fill="#78350f"/><path d="M40 70h34" stroke="#ff8a2a" stroke-width="6" stroke-linecap="round"/></svg>`,
+};
+function person(kind) {
+  const shirt = { waiter: "#1f2937", kidA: "#3b82f6", kidB: "#f97316" }[kind] || "#14b8a6";
+  const extra = kind !== "waiter" && kind !== "clerk" ? "" : kind === "waiter"
+    ? `<path d="M48 98L60 128L72 98Z" fill="#fff"/><path d="M48 102L60 108L48 114ZM72 102L60 108L72 114Z" fill="#dc2626" stroke="${K}" stroke-width="2"/>`
+    : `<path d="M40 104H80V160H40Z" fill="#fef3c7" stroke="${K}" stroke-width="3"/><rect x="66" y="112" width="12" height="8" rx="2" fill="#fff" stroke="${K}" stroke-width="2"/>`;
+  return `<svg class="person" viewBox="0 0 120 160"><path d="M16 160C16 112 38 96 60 96C82 96 104 112 104 160Z" fill="${shirt}" stroke="${K}" stroke-width="4"/>${extra}
+    <circle cx="60" cy="52" r="28" fill="#f2c094" stroke="${K}" stroke-width="4"/><path d="M31 52C27 20 93 20 89 52C82 36 44 34 31 52Z" fill="#3f2a1d" stroke="${K}" stroke-width="3"/>
+    <circle cx="50" cy="56" r="3.6" fill="${K}"/><circle cx="70" cy="56" r="3.6" fill="${K}"/><circle cx="44" cy="65" r="4" fill="#f59e8b" opacity=".6"/><circle cx="76" cy="65" r="4" fill="#f59e8b" opacity=".6"/>
+    <path d="M51 68Q60 76 69 68" stroke="${K}" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>`;
+}
+const GATE = `<svg class="gatepic" viewBox="0 0 300 260">
+  <defs><clipPath id="arch"><path d="M110 250V140A40 40 0 0 1 190 140V250Z"/></clipPath></defs>
+  <rect x="78" y="74" width="144" height="176" fill="#b9b3ac" stroke="#4a4540" stroke-width="5"/>
+  ${[90, 120, 150, 180].map(x => `<rect x="${x}" y="58" width="18" height="18" fill="#b9b3ac" stroke="#4a4540" stroke-width="5"/>`).join("")}
+  ${[20, 210].map(x => `<rect x="${x}" y="34" width="70" height="216" fill="#a8a29e" stroke="#4a4540" stroke-width="5"/>
+    ${[0, 26, 52].map(d => `<rect x="${x + d - 2}" y="16" width="22" height="20" fill="#a8a29e" stroke="#4a4540" stroke-width="5"/>`).join("")}
+    <rect x="${x + 25}" y="74" width="20" height="34" rx="10" fill="#4a4540"/>`).join("")}
+  <path d="M110 250V140A40 40 0 0 1 190 140V250Z" fill="#2a2522"/>
+  <g clip-path="url(#arch)"><g class="portc">${[118, 134, 150, 166, 182].map(x => `<rect x="${x - 3}" y="96" width="6" height="160" fill="#6b4a2b"/>`).join("")}
+    ${[130, 160, 190, 220].map(y => `<rect x="108" y="${y - 3}" width="84" height="6" fill="#6b4a2b"/>`).join("")}</g></g>
+  <path d="M110 250V140A40 40 0 0 1 190 140V250" fill="none" stroke="#4a4540" stroke-width="5"/>
+</svg>`;
+const TROPHY = `<svg class="trophy" viewBox="0 0 120 120">
+  <path d="M34 22H86V48C86 66 74 76 60 76C46 76 34 66 34 48Z" fill="#ffc93c" stroke="#b07800" stroke-width="4"/>
+  <path d="M34 30H18C18 50 28 56 36 56M86 30H102C102 50 92 56 84 56" fill="none" stroke="#b07800" stroke-width="5"/>
+  <rect x="54" y="76" width="12" height="16" fill="#e0a800" stroke="#b07800" stroke-width="4"/><rect x="38" y="92" width="44" height="14" rx="4" fill="#7c5cff" stroke="#3b2a99" stroke-width="4"/>
+  <path d="M60 32l4.4 9 9.9 1.1-7.4 6.7 2 9.8L60 53.7l-8.9 4.9 2-9.8-7.4-6.7 9.9-1.1z" fill="#fff6c4"/><path d="M42 28v20" stroke="#fff6c4" stroke-width="4" stroke-linecap="round" opacity=".7"/></svg>`;
+
+// Background: sky, sun, drifting clouds, layered hills, trees, bushes, flowers.
+function drawScene() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cloud = (y, s, dur, delay, op) => `<g class="cloud" style="animation-duration:${dur}s;animation-delay:-${delay}s;opacity:${op}">
+    <g transform="translate(0 ${y}) scale(${s})"><ellipse cx="60" cy="30" rx="60" ry="26" fill="#fff"/><ellipse cx="110" cy="22" rx="50" ry="34" fill="#fff"/>
+    <ellipse cx="160" cy="32" rx="52" ry="24" fill="#fff"/><ellipse cx="110" cy="44" rx="96" ry="16" fill="#eaf6ff"/></g></g>`;
+  const tree = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><g class="sway" style="animation-delay:-${(rnd() * 6).toFixed(1)}s">
+    <rect x="-6" y="-30" width="12" height="32" rx="3" fill="#8a5a2b"/><circle cx="0" cy="-52" r="30" fill="#3fa34d"/>
+    <circle cx="-20" cy="-36" r="20" fill="#3fa34d"/><circle cx="20" cy="-38" r="22" fill="#4cb85a"/><circle cx="-8" cy="-62" r="12" fill="#6fd07a" opacity=".7"/></g></g>`;
+  const pine = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-5" y="-14" width="10" height="16" fill="#7a4e24"/>
+    <path d="M0-90L28-40H16L34-12H-34L-16-40H-28Z" fill="#2f8a47"/><path d="M0-90L-10-72 0-70Z" fill="#4fae64"/></g>`;
+  const bush = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})"><circle cx="-22" cy="-14" r="20" fill="${c}"/><circle cx="20" cy="-14" r="22" fill="${c}"/>
+    <circle cx="0" cy="-26" r="26" fill="${c}"/><circle cx="-6" cy="-36" r="9" fill="#fff" opacity=".18"/><rect x="-42" y="-14" width="84" height="14" fill="${c}"/>
+    ${rnd() > .4 ? `<circle cx="10" cy="-20" r="4" fill="#ff6b8b"/><circle cx="-14" cy="-10" r="4" fill="#ffd23f"/>` : ""}</g>`;
+  const flower = (x, y) => { const c = ["#fff", "#ffd23f", "#ff8fab", "#c4b5fd"][rnd() * 4 | 0];
+    return `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><path d="M0 0v-10" stroke="#3a9a3a" stroke-width="2"/>${[0, 72, 144, 216, 288].map(a => `<circle cx="${(Math.cos(a * Math.PI / 180) * 4).toFixed(1)}" cy="${(-12 + Math.sin(a * Math.PI / 180) * 4).toFixed(1)}" r="3" fill="${c}"/>`).join("")}<circle cx="0" cy="-12" r="2.2" fill="#f59e0b"/></g>`; };
+  let s = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fbfff"/><stop offset=".75" stop-color="#c9efff"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#fff7c2" stop-opacity=".9"/><stop offset="1" stop-color="#fff7c2" stop-opacity="0"/></radialGradient>
+    <linearGradient id="h1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6e89a"/><stop offset="1" stop-color="#93d67a"/></linearGradient>
+    <linearGradient id="h2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86d462"/><stop offset="1" stop-color="#6cc24c"/></linearGradient>
+    <linearGradient id="h3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fbf3f"/><stop offset="1" stop-color="#47a62d"/></linearGradient></defs>
+    <rect width="1600" height="900" fill="url(#sky)"/><circle cx="1380" cy="210" r="170" fill="url(#glow)"/><circle cx="1380" cy="210" r="62" fill="#ffe066" stroke="#ffd23f" stroke-width="8"/>
+    <path d="M0 470L140 380 260 450 400 340 560 460 700 400 820 470 980 360 1120 450 1260 390 1400 460 1600 380V900H0Z" fill="#c4dcef" opacity=".7"/>
+    ${cloud(60, 1, 140, 10, .95)}${cloud(150, .7, 110, 60, .85)}${cloud(30, .55, 170, 120, .8)}${cloud(220, .9, 125, 95, .9)}
+    <path d="M0 540C200 470 380 520 560 500C760 470 900 540 1100 500C1300 460 1450 520 1600 490V900H0Z" fill="url(#h1)"/>`;
+  for (let x = 30; x < 1600; x += 70 + rnd() * 90) s += pine(x.toFixed(0), (520 - Math.sin(x / 180) * 18 + rnd() * 10).toFixed(0), (.5 + rnd() * .25).toFixed(2));
+  s += `<path d="M0 640C220 580 420 640 640 610C880 570 1080 650 1300 610C1440 590 1540 620 1600 610V900H0Z" fill="url(#h2)"/>`;
+  for (let x = 60; x < 1600; x += 160 + rnd() * 200) s += tree(x.toFixed(0), (625 - Math.sin(x / 220) * 12).toFixed(0), (.8 + rnd() * .5).toFixed(2));
+  s += `<path d="M0 770C300 720 600 790 900 755C1200 720 1400 775 1600 745V900H0Z" fill="url(#h3)"/>`;
+  for (let x = 20; x < 1600; x += 120 + rnd() * 220) s += bush(x.toFixed(0), (790 + rnd() * 30).toFixed(0), (.7 + rnd() * .6).toFixed(2), ["#3e9e35", "#2f8f2a", "#4bad3e"][rnd() * 3 | 0]);
+  for (let i = 0; i < 70; i++) s += flower(rnd() * 1600, 800 + rnd() * 100);
+  for (let i = 0; i < 40; i++) { const x = (rnd() * 1600).toFixed(0), y = (680 + rnd() * 200).toFixed(0); s += `<path d="M${x} ${y}l4-12 3 12 3-9 2 9" stroke="#3a9a2a" stroke-width="2.5" fill="none" stroke-linecap="round"/>`; }
+  document.getElementById("scene").innerHTML = s;
+}
+
+// ============================================================
+// SOUND. Generated in the browser, no files.
+// ============================================================
+let ac = null;
+function tone(freq, dur, type = "sine", when = 0, vol = .22, slide) {
+  if (S.muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+  } catch (e) { /* no audio device: stay silent */ }
+}
+const sfx = {
+  tap() { tone(520, .06, "triangle", 0, .08); },
+  good() { tone(660, .14, "triangle"); tone(880, .14, "triangle", .1); tone(1320, .3, "triangle", .2, .18); },
+  bad() { tone(220, .28, "square", 0, .08, 140); },
+  locked() { tone(300, .12, "triangle", 0, .12, 220); tone(240, .16, "triangle", .1, .1, 180); },
+  tick(hot) { tone(hot ? 1500 : 1100, .04, "square", 0, .05); },
+  boom() {
+    if (S.muted) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const n = ac.sampleRate * .9, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2.5;
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900;
+      src.buffer = buf; src.connect(f).connect(ac.destination); src.start(); tone(90, .6, "sine", 0, .4, 40);
+    } catch (e) {}
+  },
+  fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i > 3 ? .45 : .2, "triangle", i * .12, .18)); },
+  gate() { tone(120, .9, "sawtooth", 0, .06, 70); [523, 784, 1047].forEach((f, i) => tone(f, .4, "triangle", .7 + i * .1, .16)); },
+};
+
+// ============================================================
+// STATE. Saved in localStorage, so a refresh continues where it left off.
+// ============================================================
+const KEY = "either-or-quest-v3";
+const fresh = () => ({ unlocked: 0, done: [], stars: 0, screen: "map", lvl: -1, q: 0, pos: {}, ans: {}, muted: false });
+let S;
+try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = fresh(); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const rec = () => (S.ans[S.lvl + "-" + S.q] ||= {});
+
+// ============================================================
+// HELPERS
+// ============================================================
+const $ = id => document.getElementById(id);
+const main = $("main"), fb = $("feedback");
+let timer = null, reveal = null;
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const cap = w => w[0].toUpperCase() + w.slice(1);
+const pair = k => k === "either" ? "or" : "nor";
+const stopTimer = () => { clearInterval(timer); timer = null; };
+const restart = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
+
+function setFb(msg, kind, keep = true) {
+  fb.className = kind || ""; fb.innerHTML = msg || "";
+  if (msg) restart(fb, "in");
+  if (keep && S.screen === "q") { rec().fb = msg ? [msg, kind] : null; save(); }
+}
+function renderStars(bump) { $("stars").innerHTML = ICON.star + S.stars; if (bump) restart($("stars"), "bump"); }
+function setControls(inLevel) { for (const id of ["bMap", "bReveal", "bBack", "bNext", "bSkip"]) $(id).hidden = !inLevel; }
+
+// Animate tiles from their old spots to their new ones.
+function flip(nodes, mutate) {
+  const before = new Map(nodes.map(n => [n, n.getBoundingClientRect()]));
+  mutate();
+  for (const n of nodes) {
+    const a = before.get(n), b = n.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+    if (dx || dy) n.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+}
+
+let confettiRun = 0;
+function confetti() {
+  const c = $("fx"), x = c.getContext("2d"), run = ++confettiRun;
+  c.width = innerWidth; c.height = innerHeight;
+  const cols = ["#ffc93c", "#2f86ff", "#22b866", "#ff8a2a", "#7c5cff", "#ef4b4b"];
+  const ps = Array.from({ length: 110 }, () => ({ x: innerWidth * (.3 + Math.random() * .4), y: innerHeight * .55, vx: (Math.random() - .5) * 22,
+    vy: -Math.random() * 18 - 8, r: Math.random() * 360, vr: (Math.random() - .5) * 18, c: cols[Math.random() * cols.length | 0], s: 8 + Math.random() * 10 }));
+  let t = 0;
+  (function frame() {
+    if (run !== confettiRun) return;
+    x.clearRect(0, 0, c.width, c.height);
+    for (const p of ps) {
+      p.vy += .55; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      x.save(); x.translate(p.x, p.y); x.rotate(p.r * Math.PI / 180); x.globalAlpha = Math.max(0, 1 - t / 110);
+      x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore();
+    }
+    if (++t < 110) requestAnimationFrame(frame); else x.clearRect(0, 0, c.width, c.height);
+  })();
+}
+
+// ============================================================
+// SCREENS
+// ============================================================
+function showMap() {
+  stopTimer(); S.screen = "map"; S.lvl = -1; save(); setControls(false); setFb("", "", false);
+  main.innerHTML = "";
+  const map = el("div", "enter"); map.id = "map";
+  const pts = [[14, 30], [38, 64], [62, 30], [86, 62]];
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2; d += ` C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`; }
+  const road = (stroke, w, extra = "") => `<path d="${d}" fill="none" stroke="${stroke}" stroke-linecap="round" vector-effect="non-scaling-stroke" style="stroke-width:${w};${extra}"/>`;
+  map.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${road("rgba(60,40,10,.18)", "6.4vh")}${road("#d9b27a", "5vh")}${road("#f3dfb6", "1.1vh", "stroke-dasharray:.1vh 3.2vh")}</svg>`;
+  const toast = el("div", "toast");
+  LEVELS.forEach((L, i) => {
+    const done = S.done.includes(i), locked = i > S.unlocked;
+    const n = el("button", "node" + (done ? " done" : locked ? " locked" : " current"),
+      `<div class="disc">${ICON[L.icon]}</div><span class="badge">${done ? ICON.check : locked ? ICON.lock : i + 1}</span><span class="lbl">${i + 1}. ${L.name}</span>`);
+    n.style.left = pts[i][0] + "%"; n.style.top = pts[i][1] + "%";
+    n.onclick = () => {
+      if (!locked) { sfx.tap(); return startLevel(i); }
+      sfx.locked(); restart(n, "nope");
+      toast.textContent = `Finish Level ${S.unlocked + 1} first`; toast.classList.add("show");
+      clearTimeout(toast.t); toast.t = setTimeout(() => toast.classList.remove("show"), 1600);
+    };
+    map.append(n);
+  });
+  const ng = el("button", "ctl newgame", "New class");
+  ng.onclick = () => { if (confirm("Start a new class? All progress and stars will be cleared.")) { const m = S.muted; S = fresh(); S.muted = m; save(); renderStars(); showMap(); } };
+  map.append(toast, ng);
+  main.append(map);
+}
+
+function startLevel(i) {
+  if (S.done.includes(i)) { // replaying a finished level starts it clean
+    for (const k of Object.keys(S.ans)) if (k.startsWith(i + "-")) delete S.ans[k];
+    S.pos[i] = 0;
+  }
+  S.lvl = i; S.q = i in S.pos ? Math.max(S.pos[i], 0) : -1; S.screen = "q"; setControls(true); showQ();
+}
+
+function showQ() {
+  stopTimer(); reveal = null;
+  S.pos[S.lvl] = S.q; save();
+  $("bBack").disabled = S.q < 0;
+  const L = LEVELS[S.lvl], demo = S.q < 0, it = demo ? L.sample : L.items[S.q], r = demo ? {} : rec();
+  main.innerHTML = "";
+  const card = el("div", "card enter");
+  const dots = L.items.map((_, i) => `<i class="${S.ans[S.lvl + "-" + i]?.done ? "ok" : i === S.q ? "now" : ""}"></i>`).join("");
+  card.append(el("div", "head", `<span class="tag">Level ${S.lvl + 1} · ${L.name} · ${demo ? "Example" : `${S.q + 1} / ${L.items.length}`}</span><div class="dots">${dots}</div>`));
+  card.append(el("p", "prompt", L.help));
+  main.append(card);
+  ({ build: qBuild, police: qPolice, roleplay: qRole, bomb: qBomb })[L.type](card, it, r, L);
+  if (demo) return playSample(card, it, L);
+  setFb(r.fb?.[0], r.fb?.[1], false);
+}
+
+// The element marked data-action turns into a blue Next button once the question is done.
+function doneUI() {
+  const a = main.querySelector("[data-action]"); if (!a) return;
+  const b = el("button", "big blue", "Next" + ICON.arrow); b.onclick = next;
+  a.replaceWith(b); b.animate([{ transform: "scale(.85)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+}
+const CHEERS = ["Correct!", "Great!", "Well done!", "Excellent!", "Nice work!", "Super!", "Brilliant!"];
+function correct(node, msg = CHEERS[Math.random() * CHEERS.length | 0]) { // toast never repeats the answer
+  const r = rec(); if (r.done) return;
+  r.done = true; S.stars++; stopTimer(); sfx.good(); confetti(); renderStars(true);
+  setFb(ICON.check + `<span>${msg}</span>`, "good");
+  const dot = main.querySelector(".dots i.now"); if (dot) dot.className = "ok";
+  doneUI();
+}
+function wrong(node, msg) { sfx.bad(); restart(node, "shake"); setFb(ICON.cross + `<span>${msg}</span>`, "bad"); }
+function revealed(msg) { rec().done = true; stopTimer(); setFb(ICON.eye + `<span>${msg}</span>`, "info"); doneUI(); }
+
+// Example round: the real question UI, locked, played by a scripted pointer on a loop. Gives no stars, saves nothing.
+function playSample(card, it, L) {
+  stopTimer(); reveal = null; card.classList.add("demo");
+  const hand = el("div", "hand", ICON.hand + `<i class="ring"></i>`), go = el("button", "big green start", "Start" + ICON.arrow);
+  const c0 = card.getBoundingClientRect(); hand.style.translate = `${c0.width * .9}px ${c0.height * .9}px`; // neutral start, every time
+  go.onclick = next; card.append(hand, go);
+  const $$ = q => [...card.querySelectorAll(q)], say = (msg, kind = "info") => setFb(msg, kind, false);
+  const move = t => { const c = card.getBoundingClientRect(), b = t.getBoundingClientRect();
+    hand.style.translate = `${b.left - c.left + b.width / 2}px ${b.top - c.top + b.height / 2}px`; };
+  let at = null; // last thing pointed at
+  const point = t => { at = t; move(t); };
+  const press = () => { restart(hand, "press"); if (at) restart(at, "tapped"); };
+  let steps;
+  if (L.type === "build") {
+    const slot = card.querySelector(".slot"), bank = card.querySelector(".bank"), check = card.querySelector("[data-action]");
+    const tileOf = w => [...bank.children].find(t => t.textContent === w);
+    steps = [[700, () => { slot.classList.remove("ok"); flip($$(".tile"), () => bank.append(...slot.children)); say("Tap the tiles in the right order."); }],
+      ...buildAnswer(it).flatMap(w => [[450, () => point(tileOf(w))], [350, () => { press(); flip($$(".tile"), () => slot.append(tileOf(w))); }]]),
+      [500, () => point(check)], [2200, () => { press(); slot.classList.add("ok"); say(ICON.check + "<span>Correct!</span>", "good"); }]];
+  } else if (L.type === "police") {
+    const w = $$(".word"), fine = (it.bad + 3) % w.length;
+    steps = [[900, () => { w.forEach(b => b.className = "word"); say("Find the mistake!"); }],
+      [600, () => point(w[fine])], [1800, () => { press(); w[fine].classList.add("miss"); restart(w[fine], "shake");
+        say(ICON.cross + "<span>GREEN = this word is fine. Green is NOT the answer, keep looking!</span>", "bad"); }],
+      [600, () => point(w[it.bad])], [2400, () => { press(); w[it.bad].classList.add("hit"); say(ICON.check + "<span>RED = the mistake. Found it!</span>", "good"); }]];
+  } else if (L.type === "roleplay") {
+    const turns = it.turns || [it], q = c => card.querySelector(".big." + c);
+    steps = turns.flatMap((t, i) => [
+      [1400, () => say(it.turns ? `Student ${t.who === "kidA" ? "A asks, B" : "B asks, A"} answers out loud...` : `The ${t.who} asks. Answer out loud...`)],
+      [600, () => point(q("blue"))], [2000, () => { press(); q("blue").click(); }], [2400, () => { press(); q("blue").click(); }],
+      [600, () => point(q("green"))],
+      i < turns.length - 1 ? [1600, () => { press(); q("green").click(); say(ICON.check + "<span>Good answer! Now they swap.</span>", "good"); }]
+                           : [2000, () => { press(); say(ICON.check + "<span>The teacher taps Good answer.</span>", "good"); }]]);
+  } else {
+    const blanks = $$(".blank"), rope = card.querySelector(".rope"), btn = $$(".row .big").find(b => b.textContent.startsWith(it.a));
+    steps = [[300, () => { rope.style.width = "100%"; blanks.forEach(b => { b.className = "blank"; b.innerHTML = "&nbsp;"; }); say("Read fast, then pick the right pair!"); }],
+      [1200, () => rope.animate([{ width: "100%" }, { width: "65%" }], { duration: 1200, fill: "forwards" })],
+      [500, () => point(btn)], [2200, () => { press(); blanks.forEach((b, i) => { b.className = "blank filled"; b.textContent = i ? pair(it.a) : it.a; });
+        say(ICON.check + "<span>Defused!</span>", "good"); }]];
+  }
+  let k = 0;
+  const run = () => { const [ms, fn] = steps[k++]; fn(); if (k < steps.length) timer = setTimeout(run, ms); }; // plays once; stopTimer's clearInterval also clears timeouts
+  timer = setTimeout(run, 500);
+}
+
+// Dialogue questions (turns) have parts: Next/Back step through the parts before leaving the question.
+const turnsHere = () => S.q >= 0 && LEVELS[S.lvl].items[S.q].turns;
+function next() {
+  const t = turnsHere(), r = t && rec();
+  if (t && (r.turn || 0) < t.length - 1) { r.turn = (r.turn || 0) + 1; save(); return showQ(); }
+  if (S.q + 1 < LEVELS[S.lvl].items.length) { S.q++; if (turnsHere()) rec().turn = 0; showQ(); } else finishLevel(); // arriving from the front: part 1
+}
+function back() {
+  if (S.screen !== "q" || S.q < 0) return; // stops at the example, never wraps
+  const t = turnsHere(), r = t && rec();
+  if (t && r.turn > 0) { r.turn--; save(); return showQ(); }
+  S.q--; const t2 = turnsHere(); if (t2) rec().turn = t2.length - 1; // arriving from behind: land on the last part
+  showQ();
+}
+
+function finishLevel() {
+  stopTimer(); const i = S.lvl;
+  if (!S.done.includes(i)) S.done.push(i);
+  S.unlocked = Math.max(S.unlocked, Math.min(i + 1, LEVELS.length - 1));
+  S.screen = i < TWISTERS.length ? "gate" : "end"; save();
+  sfx.fanfare(); confetti(); showEnd();
+}
+
+function showEnd() {
+  const i = S.lvl; setControls(false); setFb("", "", false);
+  main.innerHTML = "";
+  const card = el("div", "card enter");
+  if (S.screen === "gate") {
+    card.innerHTML = GATE + `<p class="prompt">Level ${i + 1} complete! To open the gate, the whole class says this 3 times, fast:</p>
+      <p class="twister">“${TWISTERS[i]}”</p>`;
+    const b = el("button", "big green", "Open the gate");
+    b.onclick = () => { b.disabled = true; sfx.gate(); card.querySelector(".gatepic").classList.add("open"); setTimeout(showMap, 1300); };
+    card.append(b);
+  } else {
+    card.innerHTML = TROPHY + `<p class="prompt">Quest complete! The class earned <b>${S.stars}</b> stars.</p>
+      <p class="twister">either … or = one of the two<br>neither … nor = none of the two</p>`;
+    const b = el("button", "big blue", "Back to the map"); b.onclick = showMap; card.append(b);
+  }
+  main.append(card);
+}
+
+// ============================================================
+// LEVEL TYPES
+// ============================================================
+function buildParts(it) {
+  const pre = it.pre || [];
+  return { pre, post: it.post || [], K1: pre.length ? it.key : cap(it.key), K2: pair(it.key) };
+}
+function buildAnswer(it) { const { pre, post, K1, K2 } = buildParts(it); return [...pre, K1, it.a, K2, it.b, ...post]; }
+// Accept a/b in either order, and the key word anywhere after the first pre tile.
+function buildOK(it, t) {
+  const { pre, post, K1, K2 } = buildParts(it), i = t.indexOf(K1);
+  if (i < 0 || (pre.length ? i < 1 || i > pre.length : i !== 0)) return false;
+  const rest = [...t.slice(0, i), ...t.slice(i + 1)].join("|");
+  return [[it.a, it.b], [it.b, it.a]].some(([x, y]) => rest === [...pre, x, K2, y, ...post].join("|"));
+}
+// Most common mistake first; the last line is the catch-all.
+function buildHint(it, t) {
+  const { pre, K1, K2 } = buildParts(it), neg = t.find(w => ["don't", "didn't", "not"].includes(w));
+  const has = w => t.includes(w), q = w => `“${w}”`;
+  if (neg) return `Double negative! neither already means NOT, so remove ${q(neg)}.`;
+  if (it.key === "neither" && has("or")) return "Mixed pair! neither goes with nor, not or.";
+  if (it.key === "either" && has("nor")) return "Mixed pair! either goes with or, not nor.";
+  if (it.key === "either" && has("neither")) return "This is a choice (A or B), so use either, not neither.";
+  if (!has(K1)) return `Something is missing: where is ${q(K1)}?`;
+  if (!has(K2)) return `Something is missing: where is ${q(K2)}?`;
+  const missing = buildAnswer(it).filter(w => !has(w));
+  if (missing.length) return `Something is missing: ${q(missing[0])}.`;
+  // Order checks go from the start of the sentence to the end, so the student fixes it left to right.
+  const i = t.indexOf(K1), k = t.indexOf(K2), opts = [it.a, it.b];
+  if (!pre.length && i !== 0) return `Start the sentence with ${q(K1)}.`;
+  if (pre.length && i === 0) return `Don't start with ${q(K1)}. Start with ${q(pre[0])}.`;
+  if (pre.length && t[0] !== pre[0]) return `Start the sentence with ${q(pre[0])}.`;
+  if (i > k) return `${q(K1)} comes BEFORE ${q(K2)}: ${K1} A ${K2} B.`;
+  if (pre.length && i > pre.length) return `Put ${q(K1)} right before the first option: ${K1} A ${K2} B.`;
+  if (!opts.includes(t[k - 1]) || !opts.includes(t[k + 1]) || t[k - 1] === t[k + 1])
+    return `Put ${q(K2)} directly between ${q(it.a)} and ${q(it.b)}, with no other words in between.`;
+  return "Almost! Some words are in the wrong order. Read it aloud and check.";
+}
+
+function qBuild(card, it, r) {
+  if (it.given) card.append(el("div", "given", it.given.map(g => `<div>${g}</div>`).join("")));
+  const all = [...buildAnswer(it), ...(it.extra || [])];
+  if (!r.order || r.order.length !== all.length) { r.order = shuffle(all.map((_, i) => i)); r.built = []; }
+  const slot = el("div", "row slot"), bank = el("div", "row bank");
+  const keys = ["either", "or", "neither", "nor", "Neither", "Either"];
+  const tiles = r.order.map(i => { const b = el("button", "tile" + (keys.includes(all[i]) ? " key" : ""), all[i]); b.dataset.i = i; return b; });
+  const place = () => { r.built.forEach(i => slot.append(tiles.find(t => +t.dataset.i === i))); tiles.forEach(t => !r.built.includes(+t.dataset.i) && bank.append(t)); };
+  place();
+  const sync = () => { r.built = [...slot.children].map(b => +b.dataset.i); save(); };
+  for (const t of tiles) t.onpointerdown = e => {
+    if (r.done) return;
+    // Window listeners, not pointer capture: moving t in the DOM mid-drag drops capture and the tile got stuck.
+    const r0 = t.getBoundingClientRect(), gx = e.clientX - r0.left, gy = e.clientY - r0.top;
+    let dragging = false;
+    const move = m => {
+      if (m.pointerId !== e.pointerId) return;
+      if (!dragging && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 10) return;
+      if (!dragging) { dragging = true; t.classList.add("dragging"); sfx.tap(); }
+      const s = slot.getBoundingClientRect(), pad = 20; // hitbox: the slot plus a small margin
+      const inSlot = m.clientX > s.left - pad && m.clientX < s.right + pad && m.clientY > s.top - pad && m.clientY < s.bottom + pad;
+      if (inSlot) {
+        // insert before the first tile that the pointer is in front of (row by row)
+        const before = [...slot.children].filter(c => c !== t).find(c => { const b = c.getBoundingClientRect();
+          return m.clientY < b.top || (m.clientY <= b.bottom && m.clientX < b.left + b.width / 2); });
+        if (t.parentNode !== slot || (before ? t.nextSibling !== before : slot.lastChild !== t))
+          flip(tiles.filter(x => x !== t), () => before ? slot.insertBefore(t, before) : slot.append(t));
+      } else if (t.parentNode !== bank) flip(tiles.filter(x => x !== t), () => bank.append(t)); // outside: back to the reserve
+      t.style.transform = "none"; const lay = t.getBoundingClientRect();
+      t.style.transform = `translate(${m.clientX - gx - lay.left}px,${m.clientY - gy - lay.top}px)`;
+    };
+    const end = u => {
+      if (u.pointerId !== e.pointerId) return;
+      removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+      if (dragging) {
+        const from = t.style.transform; t.style.transform = ""; t.classList.remove("dragging");
+        t.animate([{ transform: from }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
+        t.justDragged = true; setTimeout(() => t.justDragged = false); // swallow only the click from this drop
+        sync();
+      }
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+  };
+  for (const t of tiles) t.onclick = () => { // tap (or keyboard) moves a tile between the boxes
+    if (t.justDragged) return;
+    if (r.done) return; sfx.tap();
+    flip(tiles, () => (t.parentNode === bank ? slot : bank).append(t)); sync();
+  };
+  const check = el("button", "big green", ICON.check + "Check"); check.dataset.action = "";
+  check.onclick = () => {
+    if (r.done || !slot.children.length) return;
+    const words = [...slot.children].map(b => b.textContent);
+    if (buildOK(it, words)) { slot.classList.add("ok"); correct(card); }
+    else wrong(card, buildHint(it, words));
+  };
+  if (r.done) slot.classList.add("ok");
+  card.append(slot, bank, check);
+  if (r.done) doneUI();
+  reveal = () => {
+    const used = new Set(), ans = buildAnswer(it);
+    r.built = ans.map(w => { const i = all.findIndex((x, j) => x === w && !used.has(j)); used.add(i); return i; });
+    flip(tiles, place); slot.classList.add("ok");
+    revealed(ans.join(" ") + ".");
+  };
+}
+
+function qPolice(card, it, r) {
+  r.hits ||= [];
+  const row = el("div", "row"), words = it.s.split(" ");
+  words.forEach((w, i) => {
+    const b = el("button", "word" + (r.hits.includes(i) ? (i === it.bad ? " hit" : " miss") : ""), w);
+    b.onclick = () => {
+      if (r.done) return;
+      r.hits.push(i); b.classList.add(i === it.bad ? "hit" : "miss");
+      if (i === it.bad) correct(card);
+      else wrong(b, it.bad === null ? "This sentence is correct! Look again." : "That word is fine, so it turns GREEN. Green is NOT the answer: find the mistake and make it RED!");
+    };
+    row.append(b);
+  });
+  const nc = el("button", "big blue", "No crime");
+  nc.onclick = () => { if (r.done) return; it.bad === null ? correct(card) : wrong(card, "There IS a crime! Find the wrong word."); };
+  nc.dataset.action = ""; card.append(row, nc);
+  if (r.done) doneUI();
+  reveal = () => {
+    if (it.bad !== null) { r.hits.push(it.bad); row.children[it.bad].classList.add("hit"); }
+    revealed(it.bad === null ? it.fix : `${it.fix} (${it.rule})`);
+  };
+}
+
+function qRole(card, it, r) {
+  const box = el("div"); box.style.display = "contents"; card.append(box);
+  const draw = () => {
+    const t = it.turns ? it.turns[r.turn || 0] : it, [k1, k2] = t.use.split(" … ");
+    const answerer = t.who === "kidA" ? "B" : "A", kid = k => `<div class="kid">${person("kid" + k)}<b>Student ${k}</b></div>`;
+    const bubble = `<div class="bubble${it.turns && answerer === "A" ? " right" : ""}">“${t.say}”</div>`;
+    card.querySelector(".prompt").innerHTML = `${it.place}: ${it.turns ? `Student ${answerer}, answer` : "answer"} with <span class="use">${t.use}</span>`;
+    const hint = el("div", "hintline"), row = el("div", "row"), n = r.turn || 0;
+    const parts = it.turns ? el("div", "parts", n ? `Part ${n + 1} of ${it.turns.length}: swap! Student ${t.who.slice(3)} asks now.`
+      : `Two students needed: pick Student A and Student B. Part 1 of ${it.turns.length}.`) : "";
+    const yes = el("button", "big green", ICON.check + "Good answer"), no = el("button", "big red", ICON.cross + "Try again");
+    yes.onclick = () => {
+      if (it.turns && (r.turn || 0) < it.turns.length - 1) { r.turn = (r.turn || 0) + 1; sfx.good(); save(); return draw(); } // swap roles
+      correct(card);
+    };
+    no.onclick = () => { if (!r.done) wrong(card, `Use ${t.use}. Example: “${t.model}”`); };
+    // 1st tap: the pattern; 2nd tap: the whole model answer to read out
+    const show = el("button", "big blue", ICON.eye + "Show hint");
+    show.onclick = () => {
+      if (!show.dataset.hinted) { show.dataset.hinted = 1; show.lastChild.textContent = "Show answer";
+        return hint.innerHTML = `<span class="use">${k1}</span> ${it.a[1]} <span class="use">${k2}</span> ${it.b[1]}`; }
+      hint.innerHTML = `“${t.model}”`;
+    };
+    row.append(show, yes, no); row.dataset.action = "";
+    box.replaceChildren(parts, el("div", "speaker", it.turns ? kid("A") + bubble + kid("B") : person(t.who) + bubble), hint,
+      el("div", "scene " + k1, `<div class="opt">${ICON[it.a[0]]}${it.a[1]}</div><div class="opt">${ICON[it.b[0]]}${it.b[1]}</div>`), row);
+    if (r.done) doneUI();
+    reveal = () => revealed(`Example: “${t.model}”`);
+  };
+  draw();
+}
+
+function qBomb(card, it, r, L) {
+  const fill = a => { let k = 0; return it.s.replace(/___/g, (m, off) => {
+    if (!a) return `<span class="blank">&nbsp;</span>`;
+    const w = k++ === 0 ? a : pair(a), atStart = off === 0 || it.s.slice(0, off).trimEnd().endsWith(".");
+    return `<span class="blank filled">${atStart ? cap(w) : w}</span>`; }); };
+  const fuse = el("div", "fuse-row", `<span class="bombpic">${r.done ? ICON.boom : ICON.bomb}</span><div class="fuse"><div class="rope"></div><div class="spark"></div></div><span class="secs">${L.fuse}</span>`);
+  const sent = el("p", "bombline", fill(r.done ? it.a : null)), row = el("div", "row");
+  card.insertBefore(fuse, card.children[1]);
+  const rope = fuse.querySelector(".rope"), spark = fuse.querySelector(".spark"), secs = fuse.querySelector(".secs");
+  const setFuse = p => { rope.style.width = p * 100 + "%"; spark.style.left = p * 100 + "%"; spark.style.display = p > 0 ? "" : "none"; };
+  const explode = msg => {
+    stopTimer(); rec().done = true; sent.innerHTML = fill(it.a); setFuse(0); sfx.boom(); restart(card, "shake");
+    fuse.querySelector(".bombpic").innerHTML = ICON.boom; restart($("flash"), "go");
+    setFb(ICON.cross + `<span>${msg}</span>`, "bad"); doneUI();
+  };
+  for (const a of ["either", "neither"]) {
+    const b = el("button", "big " + (a === "either" ? "blue" : ""), `${a} … ${pair(a)}`);
+    b.style.fontSize = "4.6vh";
+    b.onclick = () => {
+      if (r.done) return;
+      if (a === it.a) { sent.innerHTML = fill(a); spark.style.display = "none"; correct(card, "Defused!"); }
+      else explode("BOOM! " + (it.a === "either" ? RULE_EITHER : RULE_NEITHER));
+    };
+    row.append(b);
+  }
+  row.dataset.action = ""; card.append(sent, row);
+  if (r.done) doneUI();
+  reveal = () => { sent.innerHTML = fill(it.a); setFuse(0); revealed(`${it.a} … ${pair(it.a)}`); };
+  if (r.done) { setFuse(0); secs.textContent = ""; return; }
+  const t0 = Date.now(), ms = L.fuse * 1000; let last = L.fuse;
+  timer = setInterval(() => {
+    const left = Math.max(0, ms - (Date.now() - t0)), s = Math.ceil(left / 1000);
+    setFuse(left / ms);
+    if (s !== last) { last = s; secs.textContent = s; secs.classList.toggle("hot", s <= 3); sfx.tick(s <= 3); }
+    if (left === 0) explode(`Time's up! The answer: ${it.a} … ${pair(it.a)}`);
+  }, 40);
+}
+
+// ============================================================
+// CONTROLS + START
+// ============================================================
+$("logo").innerHTML = ICON.sword;
+$("bMap").onclick = showMap;
+$("bNext").onclick = () => S.screen === "q" && next();
+$("bBack").onclick = back;
+$("bReveal").onclick = () => S.screen === "q" && !rec().done && reveal && reveal();
+$("bSkip").onclick = () => S.screen === "q" && finishLevel();
+const renderMute = () => $("bMute").textContent = S.muted ? "Sound: off" : "Sound: on";
+$("bMute").onclick = () => { S.muted = !S.muted; save(); renderMute(); };
+
+// Self-check: answer checker cases + content sanity. Failures show in the browser console.
+(function selfCheck() {
+  const t = (it, s, want) => console.assert(buildOK(it, s.split("|")) === want, `buildOK("${s}") should be ${want}`);
+  const q1 = LEVELS[0].items[0];
+  t(q1, "I|like|neither|the quiz|nor|the debate", true);
+  t(q1, "I|like|neither|the debate|nor|the quiz", true);
+  t(q1, "I|neither|like|the quiz|nor|the debate", true);
+  t(q1, "I|neither|like|the debate|nor|the quiz", true);
+  t(q1, "neither|I|like|the quiz|nor|the debate", false);
+  t(q1, "I|don't|like|neither|the quiz|nor|the debate", false);
+  t(q1, "I|like|neither|the quiz|or|the debate", false);
+  t(LEVELS[0].items[8], "Neither|the competition|nor|the quiz|was|easy", true);
+  const h = (it, s, want) => console.assert(buildHint(it, s.split("|")).startsWith(want), `buildHint("${s}") should start "${want}"`);
+  const q3 = LEVELS[0].items[2];
+  h(q3, "satisfied with the reward|John|willing to win|neither|nor|is", "Start the sentence with “John”");
+  h(q3, "John|is|neither|satisfied with the reward|willing to win|nor", "Put “nor” directly between");
+  h(LEVELS[0].items[4], "courage|They|showed|nor|determination|neither", "Start the sentence with “They”");
+  h(LEVELS[0].items[4], "They|showed|courage|nor|determination|neither", "“neither” comes BEFORE");
+  h(q3, "John|is|not|neither|satisfied with the reward|nor|willing to win", "Double negative");
+  h(q3, "John|is|neither|satisfied with the reward|or|willing to win", "Mixed pair");
+  h(q3, "John|is|neither|satisfied with the reward|nor", "Something is missing");
+  h(q3, "neither|John|is|satisfied with the reward|nor|willing to win", "Don't start");
+  h(q3, "John|is|satisfied with the reward|nor|willing to win|neither", "“neither” comes BEFORE");
+  h(q3, "John|is|satisfied with the reward|neither|willing to win|nor", "Put “neither”");
+  h(q3, "is|John|neither|satisfied with the reward|nor|willing to win", "Start the sentence");
+  LEVELS.forEach((L, li) => [...L.items, L.sample].forEach((it, qi) => { // last one is the example round
+    const where = `Level ${li + 1} item ${qi + 1}`;
+    if (L.type === "build") console.assert(buildOK(it, buildAnswer(it)), where + ": answer fails its own check");
+    if (L.type === "police") console.assert(it.bad === null || it.bad < it.s.split(" ").length, where + ": bad index out of range");
+    if (L.type === "bomb") console.assert(it.s.split("___").length === 3, where + ": needs 2 blanks");
+    if (L.type === "roleplay") console.assert(ICON[it.a[0]] && ICON[it.b[0]], where + ": missing picture");
+  }));
+  console.assert(TWISTERS.length === LEVELS.length - 1, "need one twister per gate");
+  console.log("Either-Or Quest: " + LEVELS.reduce((n, L) => n + L.items.length, 0) + " questions loaded");
+})();
+
+drawScene(); renderStars(); renderMute();
+if (S.screen === "q" && S.lvl >= 0) { setControls(true); showQ(); }
+else if ((S.screen === "gate" || S.screen === "end") && S.lvl >= 0) showEnd();
+else showMap();
+</script>
+</body>
+</html>
